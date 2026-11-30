@@ -18,6 +18,9 @@ import {
 
 const NO_ENCONTRADO = 'Cita médica no encontrada';
 
+// Código de PostgreSQL para una violación de índice único.
+const CODIGO_UNICO_DUPLICADO = '23505';
+
 //#region CONSULTAS
 
 export function listar(datos = {}) {
@@ -28,9 +31,9 @@ export function listar(datos = {}) {
 
 }
 
-export function obtener(id) {
+export async function obtener(id) {
 
-  const cita = citasRepository.buscarPorId(id);
+  const cita = await citasRepository.buscarPorId(id);
 
   if (!cita) {
     throw new ErrorNoEncontrado(NO_ENCONTRADO);
@@ -44,24 +47,24 @@ export function obtener(id) {
 
 //#region REGISTRO
 
-export function crear(datos) {
+export async function crear(datos) {
 
   const cita = validarCita(datos);
 
   // Toda nueva cita inicia como programada.
   cita.estado = 'programada';
 
-  verificarPaciente(cita.paciente_id);
-  verificarMedico(cita.medico_id);
+  await verificarPaciente(cita.paciente_id);
+  await verificarMedico(cita.medico_id);
 
   verificarFecha(cita.fecha);
 
   // Validar la hora actual del sistema.
   verificarHorario(cita.fecha, cita.hora);
 
-  verificarDisponibilidad(cita);
+  await verificarDisponibilidad(cita);
 
-  return guardarConControlConflicto(
+  return await guardarConControlConflicto(
     () => citasRepository.crear(cita)
   );
 
@@ -71,9 +74,9 @@ export function crear(datos) {
 
 //#region ACTUALIZACION
 
-export function actualizar(id, datos) {
+export async function actualizar(id, datos) {
 
-  const existente = obtener(id);
+  const existente = await obtener(id);
 
   if (existente.estado !== 'programada') {
 
@@ -87,17 +90,17 @@ export function actualizar(id, datos) {
 
   cita.estado = existente.estado;
 
-  verificarPaciente(cita.paciente_id);
-  verificarMedico(cita.medico_id);
+  await verificarPaciente(cita.paciente_id);
+  await verificarMedico(cita.medico_id);
 
   verificarFecha(cita.fecha);
 
   // Validar la hora actual del sistema.
   verificarHorario(cita.fecha, cita.hora);
 
-  verificarDisponibilidad(cita, id);
+  await verificarDisponibilidad(cita, id);
 
-  const resultado = guardarConControlConflicto(
+  const resultado = await guardarConControlConflicto(
     () => citasRepository.actualizar(id, cita)
   );
 
@@ -113,9 +116,9 @@ export function actualizar(id, datos) {
 
 //#region ESTADOS
 
-export function cambiarEstado(id, datos) {
+export async function cambiarEstado(id, datos) {
 
-  const cita = obtener(id);
+  const cita = await obtener(id);
 
   const estado = validarEstado(datos);
 
@@ -140,7 +143,7 @@ export function cambiarEstado(id, datos) {
 
   }
 
-  const resultado = citasRepository.cambiarEstado(
+  const resultado = await citasRepository.cambiarEstado(
     id,
     estado
   );
@@ -157,7 +160,7 @@ export function cambiarEstado(id, datos) {
 
 //#region DISPONIBILIDAD
 
-export function obtenerDisponibilidad(datos) {
+export async function obtenerDisponibilidad(datos) {
 
   const {
     medico_id,
@@ -165,13 +168,13 @@ export function obtenerDisponibilidad(datos) {
     fecha
   } = validarDisponibilidad(datos);
 
-  verificarPaciente(paciente_id);
-  verificarMedico(medico_id);
+  await verificarPaciente(paciente_id);
+  await verificarMedico(medico_id);
 
   verificarFecha(fecha);
 
   const horariosOcupados = new Set(
-    citasRepository.obtenerHorariosOcupados(
+    await citasRepository.obtenerHorariosOcupados(
       medico_id,
       paciente_id,
       fecha
@@ -229,13 +232,13 @@ function generarHorarios() {
 
 }
 
-function verificarDisponibilidad(
+async function verificarDisponibilidad(
   cita,
   idActual = null
 ) {
 
   if (
-    citasRepository.medicoTieneCita(
+    await citasRepository.medicoTieneCita(
       cita.medico_id,
       cita.fecha,
       cita.hora,
@@ -250,7 +253,7 @@ function verificarDisponibilidad(
   }
 
   if (
-    citasRepository.pacienteTieneCita(
+    await citasRepository.pacienteTieneCita(
       cita.paciente_id,
       cita.fecha,
       cita.hora,
@@ -315,9 +318,9 @@ function verificarHorario(fecha, hora) {
 
 }
 
-function verificarPaciente(id) {
+async function verificarPaciente(id) {
 
-  if (!citasRepository.existePaciente(id)) {
+  if (!(await citasRepository.existePaciente(id))) {
 
     throw new ErrorNoEncontrado(
       'Paciente no encontrado'
@@ -327,9 +330,9 @@ function verificarPaciente(id) {
 
 }
 
-function verificarMedico(id) {
+async function verificarMedico(id) {
 
-  if (!citasRepository.existeMedico(id)) {
+  if (!(await citasRepository.existeMedico(id))) {
 
     throw new ErrorNoEncontrado(
       'Médico no encontrado'
@@ -368,18 +371,18 @@ function obtenerFechaActual() {
 }
 
 // Controlar conflictos generados por los índices únicos
-// de SQLite, incluso después de validar disponibilidad.
-function guardarConControlConflicto(operacion) {
+// de PostgreSQL, incluso después de validar disponibilidad
+// (dos solicitudes simultáneas para el mismo horario).
+async function guardarConControlConflicto(operacion) {
 
   try {
 
-    return operacion();
+    return await operacion();
 
   } catch (error) {
 
     if (
-      error.code === 'ERR_SQLITE_ERROR' &&
-      error.message.includes('UNIQUE constraint failed')
+      error.code === CODIGO_UNICO_DUPLICADO
     ) {
 
       throw new ErrorConflicto(

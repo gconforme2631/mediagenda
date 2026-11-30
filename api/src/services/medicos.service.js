@@ -9,37 +9,37 @@ export function listar() {
   return medicosRepository.listar();
 }
 
-export function obtener(id) {
-  const medico = medicosRepository.buscarPorId(id);
+export async function obtener(id) {
+  const medico = await medicosRepository.buscarPorId(id);
   if (!medico) throw new ErrorNoEncontrado(NO_ENCONTRADO);
   return medico;
 }
 
-export function crear(datos) {
+export async function crear(datos) {
   const medico = validarMedico(datos);
-  verificarCorreoDisponible(medico.correo);
+  await verificarCorreoDisponible(medico.correo);
   return medicosRepository.crear(medico);
 }
 
-export function actualizar(id, datos) {
-  obtener(id);
+export async function actualizar(id, datos) {
+  await obtener(id);
   const medico = validarMedico(datos);
-  verificarCorreoDisponible(medico.correo, id);
+  await verificarCorreoDisponible(medico.correo, id);
   return medicosRepository.actualizar(id, medico);
 }
 
-export function eliminar(id) {
-  if (medicosRepository.tieneCitas(id)) {
+export async function eliminar(id) {
+  if (await medicosRepository.tieneCitas(id)) {
     throw new ErrorConflicto(
       'No se puede eliminar un médico con citas registradas',
     );
   }
-  if (!medicosRepository.eliminar(id))
+  if (!(await medicosRepository.eliminar(id)))
     throw new ErrorNoEncontrado(NO_ENCONTRADO);
 }
 
-function verificarCorreoDisponible(correo, idActual) {
-  const existente = medicosRepository.buscarPorCorreo(correo);
+async function verificarCorreoDisponible(correo, idActual) {
+  const existente = await medicosRepository.buscarPorCorreo(correo);
   if (existente && existente.id !== idActual) {
     throw new ErrorConflicto('Ya existe un médico con ese correo');
   }

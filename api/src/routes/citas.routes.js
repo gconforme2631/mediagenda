@@ -11,37 +11,37 @@ import * as citasService
 const router = Router();
 
 // Listar citas y aplicar filtros opcionales.
-router.get('/', (req, res) => {
+router.get('/', async (req, res) => {
 
   res.json(
-    citasService.listar(req.query)
+    await citasService.listar(req.query)
   );
 
 });
 
 // Consultar disponibilidad de horarios.
-router.get('/disponibilidad', (req, res) => {
+router.get('/disponibilidad', async (req, res) => {
 
   res.json(
-    citasService.obtenerDisponibilidad(req.query)
+    await citasService.obtenerDisponibilidad(req.query)
   );
 
 });
 
 // Registrar una nueva cita.
-router.post('/', (req, res) => {
+router.post('/', async (req, res) => {
 
   res.status(201).json(
-    citasService.crear(req.body)
+    await citasService.crear(req.body)
   );
 
 });
 
 // Consultar una cita por su identificador.
-router.get('/:id', validarId, (req, res) => {
+router.get('/:id', validarId, async (req, res) => {
 
   res.json(
-    citasService.obtener(
+    await citasService.obtener(
       Number(req.params.id)
     )
   );
@@ -49,10 +49,10 @@ router.get('/:id', validarId, (req, res) => {
 });
 
 // Actualizar una cita.
-router.put('/:id', validarId, (req, res) => {
+router.put('/:id', validarId, async (req, res) => {
 
   res.json(
-    citasService.actualizar(
+    await citasService.actualizar(
       Number(req.params.id),
       req.body
     )
@@ -61,10 +61,10 @@ router.put('/:id', validarId, (req, res) => {
 });
 
 // Cambiar el estado de una cita.
-router.patch('/:id/estado', validarId, (req, res) => {
+router.patch('/:id/estado', validarId, async (req, res) => {
 
   res.json(
-    citasService.cambiarEstado(
+    await citasService.cambiarEstado(
       Number(req.params.id),
       req.body
     )
