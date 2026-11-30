@@ -1,0 +1,10 @@
+# Archivos que no se envían a la construcción de la imagen
+node_modules
+tests
+.git
+.env
+.env.*
+*.db
+*.log
+Dockerfile
+.dockerignore
