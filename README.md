@@ -2,36 +2,40 @@
 
 Aplicación web para la gestión de citas médicas de un consultorio pequeño (caso simulado). La usa el personal de recepción para registrar pacientes y médicos y agendar citas. El paciente no ingresa al sistema.
 
-Actividad AA-1 · Plataformas de Desarrollo de Software · Maestría en Ingeniería en Software · UTM
+Actividad AA-1 y examen final · Plataformas de Desarrollo de Software · Maestría en Ingeniería en Software · UTM
 
-**Fuera del alcance:** inicio de sesión, historia clínica, pagos, notificaciones y despliegue en la nube.
+**Fuera del alcance:** inicio de sesión, historia clínica, pagos y notificaciones.
 
 ## Equipo
 
 | Integrante | Usuario GitHub | Responsabilidad |
 |---|---|---|
-| 1. Gustavo Conforme | gconforme2631 | Repositorio, estructura, conexión SQLite, formato de errores, Angular base, módulo Pacientes |
-| 2. Diego Albuja | dfalbuja  | `schema.sql`, módulo Médicos, diseño responsive general |
+| 1. Gustavo Conforme | gconforme2631 | Repositorio, estructura, conexión a la base de datos, formato de errores, Angular base, módulo Pacientes |
+| 2. Diego Albuja | dfalbuja  | `schema.sql`, módulo Médicos, diseño responsive general, migración a PostgreSQL, contenedores y despliegue |
 | 3. Ricardo Sigcha | rsigcha0902-glitch | Datos de prueba iniciales, módulo Citas |
 
 ## Tecnologías
 
 | Capa | Tecnología | Versión usada |
 |---|---|---|
-| Frontend | Angular (HttpClient, formularios reactivos, Router) | Angular CLI 22.2.7 |
-| Backend | Node.js + Express (API REST) | Node 26.13.0 · Express 5 |
-| Base de datos | SQLite con el módulo nativo `node:sqlite` | SQLite 3.54.0 |
-| Pruebas | `node:test` | Incluido en Node |
-
-Versiones mínimas: **Node 24** o superior y **Angular CLI 22**. `node:sqlite` puede mostrar un aviso `ExperimentalWarning` al arrancar la API. Es normal y no afecta el funcionamiento.
+| Frontend | Angular (HttpClient, formularios reactivos, Router) servido con nginx | Angular CLI 22.2.7 |
+| Backend | Node.js + Express (API REST) | Node 24 · Express 5 |
+| Base de datos | PostgreSQL con el driver `pg` | PostgreSQL 17 |
+| Contenedores | Docker y Docker Compose | — |
+| Nube | Render (API y frontend) + Neon (PostgreSQL gestionado) | — |
+| Pruebas | `node:test` con PGlite (PostgreSQL en memoria) | Incluido en Node |
 
 ## Estructura
 
 ```
 mediagenda/
 ├── api/                     Backend Express (puerto 3000)
+│   ├── db/
+│   │   ├── schema.sql       tablas e índices (se aplica al arrancar la API)
+│   │   └── seed.sql         datos de prueba
+│   ├── scripts/seed.js      carga los datos de prueba
 │   ├── src/
-│   │   ├── config/          env.js (configuración) y database.js (conexión SQLite)
+│   │   ├── config/          env.js (variables de entorno) y database.js (conexión PostgreSQL)
 │   │   ├── routes/          capa 1: recibe la petición HTTP
 │   │   ├── validations/     capa 2: valida los datos
 │   │   ├── services/        capa 3: reglas de negocio
@@ -41,59 +45,92 @@ mediagenda/
 │   │   ├── app.js           middlewares y registro de rutas
 │   │   └── server.js        punto de entrada
 │   ├── tests/               pruebas con node:test
+│   ├── Dockerfile
+│   ├── .dockerignore
 │   └── .env.example
-├── web/                     Frontend Angular (puerto 4200)
-│   └── src/app/
-│       ├── shared/          avisos, estado de la API, vista provisional
-│       ├── pacientes/
-│       ├── medicos/
-│       └── citas/
-└── db/
-    └── schema.sql           tablas e índices (se aplica al arrancar la API)
+├── web/                     Frontend Angular (puerto 4200 en desarrollo, 8080 en Docker)
+│   ├── nginx/default.conf.template   configuración de nginx (puerto y URL de la API)
+│   ├── public/env.js        URL de la API por defecto (nginx la reemplaza en el contenedor)
+│   ├── src/app/
+│   │   ├── shared/          avisos, estado de la API, vista provisional
+│   │   ├── pacientes/
+│   │   ├── medicos/
+│   │   └── citas/
+│   ├── Dockerfile           construcción en dos etapas (Node → nginx)
+│   └── .dockerignore
+├── docker-compose.yml       base de datos + API + frontend
+└── .env.example             variables de docker-compose (sin valores reales)
 ```
 
-## Instalación
+## Ejecución local con Docker (recomendada)
+
+Requisitos: Docker Desktop (o Docker Engine) con Docker Compose.
 
 ```bash
 git clone https://github.com/gconforme2631/mediagenda.git
 cd mediagenda
+cp .env.example .env          # en PowerShell: Copy-Item .env.example .env
+# editar .env y cambiar DB_PASSWORD
 
-# Backend
-cd api
-npm install
-cp .env.example .env        # en PowerShell: Copy-Item .env.example .env
-
-# Frontend
-cd ../web
-npm install
+docker compose up --build -d  # construye las imágenes y levanta db, api y web
+docker compose ps             # estado de los contenedores
+docker compose exec api node scripts/seed.js   # (opcional) datos de prueba
 ```
 
-### Variables de entorno (`api/.env`)
+- Frontend: http://localhost:8080
+- Estado de la API: http://localhost:3000/api/salud
 
-| Variable | Valor por defecto | Descripción |
+Otros comandos:
+
+```bash
+docker compose logs api       # registros de la API
+docker compose restart api    # reiniciar: los datos se conservan
+docker compose down           # detener (los datos quedan en el volumen "datos")
+docker compose down -v        # detener y borrar también los datos
+```
+
+### Variables de docker-compose (`.env` en la raíz)
+
+| Variable | Ejemplo | Descripción |
 |---|---|---|
-| `PORT` | `3000` | Puerto de la API |
-| `DB_PATH` | `../db/mediagenda.db` | Archivo SQLite, relativo a la carpeta `api` |
-| `CORS_ORIGIN` | `http://localhost:4200` | Origen permitido (Angular) |
+| `DB_NAME` | `mediagenda` | Nombre de la base de datos |
+| `DB_USER` | `mediagenda` | Usuario de PostgreSQL |
+| `DB_PASSWORD` | `cambiar_esta_clave` | Clave de PostgreSQL (definir una propia) |
 
-`.env` y `mediagenda.db` no se suben al repositorio. La base de datos se crea sola al arrancar la API.
+`.env` no se sube al repositorio; solo `.env.example`, sin valores reales.
 
-## Ejecución
+## Ejecución local sin Docker (desarrollo)
 
-Se necesitan dos terminales:
+Requisitos: Node 24 o superior, Angular CLI 22 y un PostgreSQL accesible (local o en Neon).
 
 ```bash
 # Terminal 1: API
 cd api
-npm run dev          # se reinicia al guardar cambios (npm start sin reinicio)
+npm install
+cp .env.example .env          # ajustar DATABASE_URL
+npm run dev
 
 # Terminal 2: frontend
 cd web
-ng serve
+npm install
+ng serve                      # http://localhost:4200
 ```
 
-- Frontend: http://localhost:4200
-- Estado de la API: http://localhost:3000/api/salud
+### Variables de entorno de la API (`api/.env` o panel de la nube)
+
+| Variable | Ejemplo | Descripción |
+|---|---|---|
+| `PORT` | `3000` | Puerto de la API (Render usa 10000) |
+| `DATABASE_URL` | `postgres://usuario:clave@servidor:5432/mediagenda` | Cadena de conexión a PostgreSQL |
+| `CORS_ORIGIN` | `http://localhost:4200` | Origen o lista de orígenes permitidos, separados por comas |
+| `TZ` | `America/Guayaquil` | Zona horaria para validar fechas y horas de las citas |
+
+### Variables de entorno del frontend (contenedor `web`)
+
+| Variable | Ejemplo | Descripción |
+|---|---|---|
+| `API_URL` | `http://localhost:3000/api` | URL pública de la API; nginx la entrega al navegador en `/env.js` |
+| `PORT` | `80` | Puerto de nginx (Render usa 10000) |
 
 ### Datos de prueba
 
@@ -102,12 +139,65 @@ cd api
 npm run seed
 ```
 
-Carga 6 pacientes, 4 médicos y 10 citas (atendidas, programadas y canceladas, con fechas relativas al día de la carga). Se puede ejecutar varias veces sin duplicar. Los datos están en `db/seed.sql`.
+Carga 6 pacientes, 4 médicos y 10 citas (atendidas, programadas y canceladas, con fechas relativas al día de la carga). Se puede ejecutar varias veces sin duplicar. Los datos están en `api/db/seed.sql`.
+
+## Despliegue en la nube (Render + Neon)
+
+La base de datos va en **Neon** (PostgreSQL gestionado, plan gratuito sin vencimiento) y la API y el frontend en **Render** como dos servicios web Docker, cada uno con su Dockerfile.
+
+### 1. Base de datos en Neon
+
+1. Crear una cuenta en https://neon.com y un proyecto (región más cercana, PostgreSQL 17).
+2. Copiar la cadena de conexión (*Connection string*) y cambiar `sslmode=require` por `sslmode=verify-full` (conexión cifrada con verificación del certificado; evita un aviso del driver `pg` en los registros).
+3. Guardarla solo en el panel de Render; nunca en el repositorio.
+
+La API crea las tablas al arrancar (`api/db/schema.sql`). Para cargar los datos de prueba en Neon desde la PC:
+
+```bash
+cd api
+DATABASE_URL="<cadena de Neon>" npm run seed
+# PowerShell: $env:DATABASE_URL="<cadena de Neon>"; npm run seed
+```
+
+### 2. API en Render
+
+*New > Web Service* → conectar el repositorio de GitHub:
+
+| Campo | Valor |
+|---|---|
+| Language | Docker |
+| Root Directory | `api` |
+| Instance Type | Free |
+| Health Check Path | `/api/salud` |
+| Variables | `DATABASE_URL` = cadena de Neon · `CORS_ORIGIN` = URL del frontend (paso 3) · `TZ` = `America/Guayaquil` |
+
+Al terminar, la API queda en `https://<nombre-api>.onrender.com` y `https://<nombre-api>.onrender.com/api/salud` debe responder `"estado":"ok"`.
+
+### 3. Frontend en Render
+
+*New > Web Service* → mismo repositorio:
+
+| Campo | Valor |
+|---|---|
+| Language | Docker |
+| Root Directory | `web` |
+| Instance Type | Free |
+| Variables | `API_URL` = `https://<nombre-api>.onrender.com/api` |
+
+Luego, en la API, actualizar `CORS_ORIGIN` con la URL del frontend (`https://<nombre-web>.onrender.com`) y guardar; Render vuelve a desplegar la API.
+
+### 4. Verificación
+
+- Abrir la URL del frontend en otro dispositivo y en una ventana privada.
+- Registrar un paciente, reiniciar la API (*Manual Deploy > Restart service*) y comprobar que el paciente sigue registrado.
+- Revisar los registros en la pestaña *Logs* de cada servicio.
+
+En el plan gratuito, Render apaga los servicios tras 15 minutos sin tráfico y Neon suspende la base de datos tras 5 minutos; la primera carga después de eso puede tardar alrededor de un minuto.
 
 ## Pruebas
 
 ```bash
-# Backend: 88 pruebas (Pacientes 22, Médicos 13, Citas 53)
+# Backend: 88 pruebas (Pacientes 22, Médicos 13, Citas 53) sobre PostgreSQL en memoria (PGlite)
 cd api
 npm test
 
@@ -179,7 +269,7 @@ api/src/repositories/medicos.repository.js
 api/tests/medicos.test.js
 ```
 
-- **Conexión:** los repositorios usan `getDb()` de `config/database.js`.
+- **Conexión:** los repositorios usan `consultar(sql, parametros)` de `config/database.js`, con parámetros `$1, $2...`.
 - **Errores:** no se escribe `res.status(...)` para los errores. Se lanza la clase que corresponda de `utils/errores.js` y el middleware común genera la respuesta:
   - `ErrorValidacion({ campo: 'detalle' })` → 400
   - `ErrorNoEncontrado('Médico no encontrado')` → 404
@@ -189,8 +279,8 @@ api/tests/medicos.test.js
 
 ### Base de datos
 
-- Todo cambio de tablas va en `db/schema.sql`, usando `CREATE TABLE IF NOT EXISTS` y `CREATE INDEX IF NOT EXISTS`, porque el esquema se ejecuta en cada arranque.
-- Las claves foráneas están activadas en la conexión.
+- Todo cambio de tablas va en `api/db/schema.sql`, usando `CREATE TABLE IF NOT EXISTS` y `CREATE INDEX IF NOT EXISTS`, porque el esquema se ejecuta en cada arranque.
+- Las claves foráneas las aplica PostgreSQL siempre.
 - Fechas en formato `YYYY-MM-DD` y horas en `HH:MM`.
 
 ### Frontend: cómo agregar un módulo
@@ -237,7 +327,7 @@ api/tests/medicos.test.js
 
 El módulo permite gestionar las citas médicas mediante una
 interfaz web desarrollada en Angular, integrada con una API
-REST desarrollada en Node.js, Express y SQLite.
+REST desarrollada en Node.js, Express y PostgreSQL.
 
 El proceso contempla el registro, consulta, disponibilidad
 de horarios y cancelación de citas médicas, garantizando
@@ -370,7 +460,7 @@ a datos.
 - Validaciones de entrada.
 - Middleware para manejo de errores.
 - Consultas parametrizadas.
-- SQLite mediante el módulo nativo node:sqlite.
+- PostgreSQL mediante el driver pg.
 
 ### Estructura de archivos
 
@@ -388,7 +478,7 @@ mediagenda/
 │       │   └── citas.validation.js
 │       └── app.js
 │
-├── db/
+├── api/db/
 │   └── schema.sql
 │
 ├── web/
@@ -509,7 +599,7 @@ Cuerpo de la solicitud:
 
 ### Base de datos
 
-Se utiliza la tabla `citas` existente en SQLite.
+Se utiliza la tabla `citas` existente en PostgreSQL.
 
 | Campo | Tipo | Descripción |
 |-------|------|-------------|
