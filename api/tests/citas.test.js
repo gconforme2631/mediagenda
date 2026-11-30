@@ -1,5 +1,5 @@
 // Pruebas de la API de citas médicas con node:test
-// y una base de datos SQLite en memoria.
+// y PostgreSQL en memoria (PGlite).
 
 import {
   describe,
@@ -16,7 +16,8 @@ import { createApp } from '../src/app.js';
 import {
   openDatabase,
   closeDatabase,
-  getDb
+  consultar,
+  ejecutarScript
 } from '../src/config/database.js';
 
 
@@ -161,9 +162,9 @@ async function crearCita(datos = {}) {
 }
 
 
-function agregarPaciente(datos = {}) {
+async function agregarPaciente(datos = {}) {
 
-  const paciente = {
+  const p = {
 
     ...PACIENTE,
 
@@ -171,8 +172,8 @@ function agregarPaciente(datos = {}) {
 
   };
 
-  return getDb()
-    .prepare(`
+  const [paciente] = await consultar(
+    `
       INSERT INTO pacientes (
         cedula,
         nombres,
@@ -181,25 +182,20 @@ function agregarPaciente(datos = {}) {
         telefono,
         correo
       )
-      VALUES (
-        :cedula,
-        :nombres,
-        :apellidos,
-        :fecha_nacimiento,
-        :telefono,
-        :correo
-      )
+      VALUES ($1, $2, $3, $4, $5, $6)
       RETURNING id
-    `)
-    .get(paciente)
-    .id;
+    `,
+    [p.cedula, p.nombres, p.apellidos, p.fecha_nacimiento, p.telefono, p.correo]
+  );
+
+  return paciente.id;
 
 }
 
 
-function agregarMedico(datos = {}) {
+async function agregarMedico(datos = {}) {
 
-  const medico = {
+  const m = {
 
     ...MEDICO,
 
@@ -207,8 +203,8 @@ function agregarMedico(datos = {}) {
 
   };
 
-  return getDb()
-    .prepare(`
+  const [medico] = await consultar(
+    `
       INSERT INTO medicos (
         nombres,
         apellidos,
@@ -216,17 +212,13 @@ function agregarMedico(datos = {}) {
         telefono,
         correo
       )
-      VALUES (
-        :nombres,
-        :apellidos,
-        :especialidad,
-        :telefono,
-        :correo
-      )
+      VALUES ($1, $2, $3, $4, $5)
       RETURNING id
-    `)
-    .get(medico)
-    .id;
+    `,
+    [m.nombres, m.apellidos, m.especialidad, m.telefono, m.correo]
+  );
+
+  return medico.id;
 
 }
 
@@ -264,7 +256,7 @@ async function consultarDisponibilidad(
 
 before(async () => {
 
-  openDatabase(':memory:');
+  await openDatabase(':memory:');
 
   await new Promise((listo, rechazar) => {
 
@@ -304,26 +296,26 @@ after(async () => {
 
   } finally {
 
-    closeDatabase();
+    await closeDatabase();
 
   }
 
 });
 
 
-beforeEach(() => {
+beforeEach(async () => {
 
-  getDb().exec(`
+  await ejecutarScript(`
     DELETE FROM citas;
     DELETE FROM pacientes;
     DELETE FROM medicos;
   `);
 
-  pacienteId = agregarPaciente();
+  pacienteId = await agregarPaciente();
 
-  medicoId = agregarMedico();
+  medicoId = await agregarMedico();
 
-  segundoPacienteId = agregarPaciente({
+  segundoPacienteId = await agregarPaciente({
 
     cedula: '1710034073',
 
@@ -335,7 +327,7 @@ beforeEach(() => {
 
   });
 
-  segundoMedicoId = agregarMedico({
+  segundoMedicoId = await agregarMedico({
 
     nombres: 'Ana',
 

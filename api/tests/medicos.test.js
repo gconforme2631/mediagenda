@@ -1,8 +1,8 @@
-// Pruebas de la API de médicos con node:test y una base de datos en memoria.
+// Pruebas de la API de médicos con node:test y PostgreSQL en memoria (PGlite).
 import { describe, it, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
-import { openDatabase, closeDatabase, getDb } from '../src/config/database.js';
+import { openDatabase, closeDatabase, consultar, ejecutarScript } from '../src/config/database.js';
 
 const MEDICO = {
   nombres: 'Luis',
@@ -30,36 +30,34 @@ async function crearMedico(datos = {}) {
   return cuerpo;
 }
 
-function agregarCita(medicoId) {
-  const db = getDb();
-  const paciente = db
-    .prepare(
-      `INSERT INTO pacientes (cedula, nombres, apellidos, fecha_nacimiento, telefono, correo)
-       VALUES ('1710034065', 'Eva', 'Paz', '1990-01-01', '0991234567', 'eva@correo.com')
-       RETURNING id`,
-    )
-    .get();
-  db.prepare(
+async function agregarCita(medicoId) {
+  const [paciente] = await consultar(
+    `INSERT INTO pacientes (cedula, nombres, apellidos, fecha_nacimiento, telefono, correo)
+     VALUES ('1710034065', 'Eva', 'Paz', '1990-01-01', '0991234567', 'eva@correo.com')
+     RETURNING id`,
+  );
+  await consultar(
     `INSERT INTO citas (paciente_id, medico_id, fecha, hora, motivo)
-     VALUES (?, ?, '2026-12-01', '08:00', 'Control')`,
-  ).run(paciente.id, medicoId);
+     VALUES ($1, $2, '2026-12-01', '08:00', 'Control')`,
+    [paciente.id, medicoId],
+  );
 }
 
 before(async () => {
-  openDatabase(':memory:');
+  await openDatabase(':memory:');
   await new Promise((listo) => {
     servidor = createApp().listen(0, listo);
   });
   url = `http://localhost:${servidor.address().port}/api/medicos`;
 });
 
-after(() => {
+after(async () => {
   servidor.close();
-  closeDatabase();
+  await closeDatabase();
 });
 
-beforeEach(() => {
-  getDb().exec(
+beforeEach(async () => {
+  await ejecutarScript(
     'DELETE FROM citas; DELETE FROM pacientes; DELETE FROM medicos;',
   );
 });
@@ -182,7 +180,7 @@ describe('DELETE /api/medicos/:id', () => {
 
   it('responde 409 si el médico tiene citas', async () => {
     const medico = await crearMedico();
-    agregarCita(medico.id);
+    await agregarCita(medico.id);
 
     const { status } = await pedir('DELETE', `/${medico.id}`);
 
