@@ -1,0 +1,12 @@
+# Archivos que no se envían a la construcción de la imagen
+node_modules
+dist
+.angular
+coverage
+.git
+.vscode
+.env
+.env.*
+*.log
+Dockerfile
+.dockerignore
