@@ -8,6 +8,8 @@ RUN npm run build
 
 # Etapa 2: servir los archivos estáticos con nginx (la imagen final no incluye Node ni el código fuente)
 FROM nginx:stable-alpine
+# Un solo proceso de nginx: con "auto" crea uno por cada núcleo del servidor de la nube y supera la memoria del plan gratuito
+RUN sed -i 's/^worker_processes.*/worker_processes 1;/' /etc/nginx/nginx.conf
 # Valores por defecto; se reemplazan con variables de entorno en docker-compose o en la nube
 ENV PORT=80 \
     API_URL=http://localhost:3000/api
