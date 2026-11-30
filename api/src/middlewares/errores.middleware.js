@@ -25,14 +25,15 @@ export function manejadorErrores(err, req, res, next) {
     return res.status(err.status).json({ mensaje: err.message });
   }
 
-  // Restricciones de SQLite no controladas en el servicio
-  if (err.code === 'ERR_SQLITE_ERROR') {
-    if (err.message.includes('UNIQUE constraint failed')) {
-      return res.status(409).json({ mensaje: 'El registro ya existe' });
-    }
-    if (err.message.includes('FOREIGN KEY constraint failed')) {
-      return res.status(409).json({ mensaje: 'El registro tiene datos relacionados' });
-    }
+  // Restricciones de PostgreSQL no controladas en el servicio (códigos SQLSTATE)
+  if (err.code === '23505') {
+    return res.status(409).json({ mensaje: 'El registro ya existe' });
+  }
+  if (err.code === '23503') {
+    return res.status(409).json({ mensaje: 'El registro tiene datos relacionados' });
+  }
+  if (err.code === '23514' || err.code === '22007' || err.code === '22008') {
+    return res.status(400).json({ mensaje: 'Datos inválidos' });
   }
 
   console.error(err);

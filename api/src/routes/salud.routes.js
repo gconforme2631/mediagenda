@@ -1,15 +1,16 @@
 // Endpoint de salud: confirma que la API y la base de datos responden.
+// La plataforma de nube lo consulta para saber si el servicio está activo.
 import { Router } from 'express';
-import { getDb } from '../config/database.js';
+import { consultar } from '../config/database.js';
 
 const router = Router();
 
 // GET /api/salud
-router.get('/', (req, res) => {
+router.get('/', async (req, res) => {
   let baseDatos = 'ok';
 
   try {
-    getDb().prepare('SELECT 1').get();
+    await consultar('SELECT 1');
   } catch {
     baseDatos = 'sin conexión';
   }

@@ -12,15 +12,15 @@ export function createApp() {
   const app = express();
 
   // Middlewares
-  app.use(cors({ origin: env.corsOrigin })); // solo admite peticiones del frontend
+  app.disable('x-powered-by'); // no revelar que el servidor usa Express
+  app.use(cors({ origin: env.corsOrigin })); // solo admite peticiones del frontend (CORS_ORIGIN)
   app.use(express.json());
 
   // Rutas
   app.use('/api/salud', saludRoutes);
   app.use('/api/pacientes', pacientesRoutes);
   app.use('/api/medicos', medicosRoutes);
-
-   app.use('/api/citas', citasRoutes);
+  app.use('/api/citas', citasRoutes);
 
   // Manejo de errores (siempre al final)
   app.use(rutaNoEncontrada);
