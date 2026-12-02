@@ -1,0 +1,26 @@
+# docker-compose.yml
+# Orquestación local de MediAgenda (entorno de desarrollo)
+
+services:
+  # Base de datos PostgreSQL
+  db:
+    image: postgres:17-alpine
+    container_name: mediagenda-db
+    environment:
+      POSTGRES_USER: mediagenda
+      POSTGRES_PASSWORD: mediagenda
+      POSTGRES_DB: mediagenda
+      TZ: America/Guayaquil
+      PGTZ: America/Guayaquil
+    ports:
+      - "5433:5432" # 5433 en el host para no chocar con un PostgreSQL local
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mediagenda -d mediagenda"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:
