@@ -1,0 +1,3 @@
+# Indexación permitida para todo el sitio
+User-agent: *
+Allow: /

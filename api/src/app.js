@@ -10,7 +10,8 @@ import { rutaNoEncontrada, manejadorErrores } from './middlewares/errores.middle
 
 export function createApp() {
   const app = express();
-
+  app.disable('x-powered-by'); // no revela la tecnología del servidor
+  
   // Middlewares
   app.use(cors({ origin: env.corsOrigin })); // solo admite peticiones del frontend
   app.use(express.json());
