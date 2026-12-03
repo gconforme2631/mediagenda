@@ -1,5 +1,5 @@
 # docker-compose.yml
-# Orquestación local de MediAgenda (entorno de desarrollo)
+# Orquestación local de MediAgenda: base de datos, API y frontend.
 
 services:
   # Base de datos PostgreSQL
@@ -21,6 +21,41 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    restart: unless-stopped
+
+  # API REST (Express + PostgreSQL)
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    image: mediagenda-api
+    container_name: mediagenda-api
+    environment:
+      PORT: 3000
+      DATABASE_URL: postgresql://mediagenda:mediagenda@db:5432/mediagenda # "db" = nombre del servicio
+      CORS_ORIGIN: http://localhost:8080
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Frontend (Angular servido con nginx)
+  web:
+    build:
+      context: ./web
+    image: mediagenda-web
+    container_name: mediagenda-web
+    environment:
+      PORT: 8080
+      API_URL: http://localhost:3000/api # la usa el navegador, no el contenedor
+    ports:
+      - "8080:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
 
 volumes:
   pgdata:
