@@ -1,6 +1,11 @@
 // Middlewares finales: ruta inexistente y conversión de errores al formato común.
 import { ErrorApp, ErrorValidacion } from '../utils/errores.js';
 
+// Códigos SQLSTATE de PostgreSQL
+const PG_UNICO = '23505';
+const PG_CLAVE_FORANEA = '23503';
+const PG_CHECK = '23514';
+
 // 404 para rutas no registradas
 export function rutaNoEncontrada(req, res) {
   res.status(404).json({ mensaje: `Ruta no encontrada: ${req.method} ${req.originalUrl}` });
@@ -25,14 +30,14 @@ export function manejadorErrores(err, req, res, next) {
     return res.status(err.status).json({ mensaje: err.message });
   }
 
-  // Restricciones de SQLite no controladas en el servicio
-  if (err.code === 'ERR_SQLITE_ERROR') {
-    if (err.message.includes('UNIQUE constraint failed')) {
+  // Restricciones de PostgreSQL no controladas en el servicio
+  switch (err.code) {
+    case PG_UNICO:
       return res.status(409).json({ mensaje: 'El registro ya existe' });
-    }
-    if (err.message.includes('FOREIGN KEY constraint failed')) {
+    case PG_CLAVE_FORANEA:
       return res.status(409).json({ mensaje: 'El registro tiene datos relacionados' });
-    }
+    case PG_CHECK:
+      return res.status(400).json({ mensaje: 'Datos inválidos' });
   }
 
   console.error(err);

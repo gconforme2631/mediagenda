@@ -9,35 +9,35 @@ export function listar() {
   return pacientesRepository.listar();
 }
 
-export function obtener(id) {
-  const paciente = pacientesRepository.buscarPorId(id);
+export async function obtener(id) {
+  const paciente = await pacientesRepository.buscarPorId(id);
   if (!paciente) throw new ErrorNoEncontrado(NO_ENCONTRADO);
   return paciente;
 }
 
-export function crear(datos) {
+export async function crear(datos) {
   const paciente = validarPaciente(datos);
-  verificarCedulaDisponible(paciente.cedula);
+  await verificarCedulaDisponible(paciente.cedula);
   return pacientesRepository.crear(paciente);
 }
 
-export function actualizar(id, datos) {
-  obtener(id);
+export async function actualizar(id, datos) {
+  await obtener(id);
   const paciente = validarPaciente(datos);
-  verificarCedulaDisponible(paciente.cedula, id);
+  await verificarCedulaDisponible(paciente.cedula, id);
   return pacientesRepository.actualizar(id, paciente);
 }
 
-export function eliminar(id) {
-  if (pacientesRepository.tieneCitas(id)) {
+export async function eliminar(id) {
+  if (await pacientesRepository.tieneCitas(id)) {
     throw new ErrorConflicto('No se puede eliminar un paciente con citas registradas');
   }
-  if (!pacientesRepository.eliminar(id)) throw new ErrorNoEncontrado(NO_ENCONTRADO);
+  if (!(await pacientesRepository.eliminar(id))) throw new ErrorNoEncontrado(NO_ENCONTRADO);
 }
 
 // idActual permite conservar la propia cédula al editar
-function verificarCedulaDisponible(cedula, idActual) {
-  const existente = pacientesRepository.buscarPorCedula(cedula);
+async function verificarCedulaDisponible(cedula, idActual) {
+  const existente = await pacientesRepository.buscarPorCedula(cedula);
   if (existente && existente.id !== idActual) {
     throw new ErrorConflicto('Ya existe un paciente con esa cédula');
   }
