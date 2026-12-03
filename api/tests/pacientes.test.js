@@ -1,4 +1,4 @@
-// Pruebas del módulo Pacientes: validaciones y API con node:test y una base de datos en memoria.
+// Pruebas del módulo Pacientes: validaciones y API con node:test y una base de datos PostgreSQL en memoria (PGlite).
 import { describe, it, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
@@ -32,19 +32,18 @@ async function crearPaciente(datos = {}) {
   return cuerpo;
 }
 
-function agregarCita(pacienteId) {
+async function agregarCita(pacienteId) {
   const db = getDb();
-  const medico = db
-    .prepare(
-      `INSERT INTO medicos (nombres, apellidos, especialidad, telefono, correo)
-       VALUES ('Luis', 'Mora', 'Pediatría', '0987654321', 'luis@correo.com')
-       RETURNING id`,
-    )
-    .get();
-  db.prepare(
+  const { rows } = await db.query(
+    `INSERT INTO medicos (nombres, apellidos, especialidad, telefono, correo)
+     VALUES ('Luis', 'Mora', 'Pediatría', '0987654321', 'luis@correo.com')
+     RETURNING id`,
+  );
+  await db.query(
     `INSERT INTO citas (paciente_id, medico_id, fecha, hora, motivo)
-     VALUES (?, ?, '2026-12-01', '08:00', 'Control')`,
-  ).run(pacienteId, medico.id);
+     VALUES ($1, $2, '2026-12-01', '08:00', 'Control')`,
+    [pacienteId, rows[0].id],
+  );
 }
 
 function fechaISO(diasDesdeHoy) {
@@ -56,20 +55,20 @@ function fechaISO(diasDesdeHoy) {
 }
 
 before(async () => {
-  openDatabase(':memory:');
+  await openDatabase(':memory:');
   await new Promise((listo) => {
     servidor = createApp().listen(0, listo);
   });
   url = `http://localhost:${servidor.address().port}/api/pacientes`;
 });
 
-after(() => {
+after(async () => {
   servidor.close();
-  closeDatabase();
+  await closeDatabase();
 });
 
-beforeEach(() => {
-  getDb().exec('DELETE FROM citas; DELETE FROM pacientes; DELETE FROM medicos;');
+beforeEach(async () => {
+  await getDb().exec('DELETE FROM citas; DELETE FROM pacientes; DELETE FROM medicos;');
 });
 
 // ===== Validaciones =====
@@ -251,7 +250,7 @@ describe('DELETE /api/pacientes/:id', () => {
 
   it('responde 409 si el paciente tiene citas', async () => {
     const paciente = await crearPaciente();
-    agregarCita(paciente.id);
+    await agregarCita(paciente.id);
 
     const { status, cuerpo } = await pedir('DELETE', `/${paciente.id}`);
 

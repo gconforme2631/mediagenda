@@ -1,5 +1,5 @@
 // Pruebas de la API de citas médicas con node:test
-// y una base de datos SQLite en memoria.
+// y una base de datos PostgreSQL en memoria (PGlite).
 
 import {
   describe,
@@ -19,7 +19,6 @@ import {
   getDb
 } from '../src/config/database.js';
 
-
 //#region VARIABLES
 
 let servidor;
@@ -32,7 +31,6 @@ let segundoPacienteId;
 let segundoMedicoId;
 
 //#endregion
-
 
 //#region DATOS DE PRUEBA
 
@@ -54,7 +52,6 @@ const MEDICO = {
 };
 
 //#endregion
-
 
 //#region FUNCIONES AUXILIARES
 
@@ -78,7 +75,6 @@ function obtenerFecha(dias = 0) {
 
 }
 
-
 function obtenerDatosCita(datos = {}) {
 
   return {
@@ -100,7 +96,6 @@ function obtenerDatosCita(datos = {}) {
   };
 
 }
-
 
 async function pedir(
   metodo,
@@ -137,7 +132,6 @@ async function pedir(
 
 }
 
-
 async function crearCita(datos = {}) {
 
   const { status, cuerpo } = await pedir(
@@ -160,76 +154,35 @@ async function crearCita(datos = {}) {
 
 }
 
+async function agregarPaciente(datos = {}) {
 
-function agregarPaciente(datos = {}) {
+  const p = { ...PACIENTE, ...datos };
 
-  const paciente = {
+  const { rows } = await getDb().query(
+    `INSERT INTO pacientes (cedula, nombres, apellidos, fecha_nacimiento, telefono, correo)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     RETURNING id`,
+    [p.cedula, p.nombres, p.apellidos, p.fecha_nacimiento, p.telefono, p.correo]
+  );
 
-    ...PACIENTE,
-
-    ...datos
-
-  };
-
-  return getDb()
-    .prepare(`
-      INSERT INTO pacientes (
-        cedula,
-        nombres,
-        apellidos,
-        fecha_nacimiento,
-        telefono,
-        correo
-      )
-      VALUES (
-        :cedula,
-        :nombres,
-        :apellidos,
-        :fecha_nacimiento,
-        :telefono,
-        :correo
-      )
-      RETURNING id
-    `)
-    .get(paciente)
-    .id;
+  return rows[0].id;
 
 }
 
+async function agregarMedico(datos = {}) {
 
-function agregarMedico(datos = {}) {
+  const m = { ...MEDICO, ...datos };
 
-  const medico = {
+  const { rows } = await getDb().query(
+    `INSERT INTO medicos (nombres, apellidos, especialidad, telefono, correo)
+     VALUES ($1, $2, $3, $4, $5)
+     RETURNING id`,
+    [m.nombres, m.apellidos, m.especialidad, m.telefono, m.correo]
+  );
 
-    ...MEDICO,
-
-    ...datos
-
-  };
-
-  return getDb()
-    .prepare(`
-      INSERT INTO medicos (
-        nombres,
-        apellidos,
-        especialidad,
-        telefono,
-        correo
-      )
-      VALUES (
-        :nombres,
-        :apellidos,
-        :especialidad,
-        :telefono,
-        :correo
-      )
-      RETURNING id
-    `)
-    .get(medico)
-    .id;
+  return rows[0].id;
 
 }
-
 
 async function consultarDisponibilidad(
   datos = {}
@@ -259,12 +212,11 @@ async function consultarDisponibilidad(
 
 //#endregion
 
-
 //#region CONFIGURACION DE PRUEBAS
 
 before(async () => {
 
-  openDatabase(':memory:');
+  await openDatabase(':memory:');
 
   await new Promise((listo, rechazar) => {
 
@@ -278,7 +230,6 @@ before(async () => {
     `http://localhost:${servidor.address().port}/api/citas`;
 
 });
-
 
 after(async () => {
 
@@ -304,26 +255,25 @@ after(async () => {
 
   } finally {
 
-    closeDatabase();
+    await closeDatabase();
 
   }
 
 });
 
+beforeEach(async () => {
 
-beforeEach(() => {
-
-  getDb().exec(`
+  await getDb().exec(`
     DELETE FROM citas;
     DELETE FROM pacientes;
     DELETE FROM medicos;
   `);
 
-  pacienteId = agregarPaciente();
+  pacienteId = await agregarPaciente();
 
-  medicoId = agregarMedico();
+  medicoId = await agregarMedico();
 
-  segundoPacienteId = agregarPaciente({
+  segundoPacienteId = await agregarPaciente({
 
     cedula: '1710034073',
 
@@ -335,7 +285,7 @@ beforeEach(() => {
 
   });
 
-  segundoMedicoId = agregarMedico({
+  segundoMedicoId = await agregarMedico({
 
     nombres: 'Ana',
 
@@ -350,7 +300,6 @@ beforeEach(() => {
 });
 
 //#endregion
-
 
 //#region CONSULTAR CITAS
 
@@ -368,7 +317,6 @@ describe('GET /api/citas', () => {
 
     }
   );
-
 
   it('devuelve las citas ordenadas por fecha y hora',
     async () => {
@@ -411,7 +359,6 @@ describe('GET /api/citas', () => {
     }
   );
 
-
   it('devuelve las citas filtradas por fecha',
     async () => {
 
@@ -436,7 +383,6 @@ describe('GET /api/citas', () => {
 
     }
   );
-
 
   it('devuelve las citas filtradas por paciente',
     async () => {
@@ -469,7 +415,6 @@ describe('GET /api/citas', () => {
     }
   );
 
-
   it('devuelve las citas filtradas por médico',
     async () => {
 
@@ -500,7 +445,6 @@ describe('GET /api/citas', () => {
 
     }
   );
-
 
   it('devuelve las citas filtradas por estado',
     async () => {
@@ -539,7 +483,6 @@ describe('GET /api/citas', () => {
     }
   );
 
-
   it('responde 400 cuando el filtro de fecha es inválido',
     async () => {
 
@@ -557,7 +500,6 @@ describe('GET /api/citas', () => {
 });
 
 //#endregion
-
 
 //#region REGISTRAR CITAS
 
@@ -586,7 +528,6 @@ describe('POST /api/citas', () => {
     }
   );
 
-
   it('registra una cita con estado inicial programada',
     async () => {
 
@@ -606,7 +547,6 @@ describe('POST /api/citas', () => {
 
     }
   );
-
 
   it('normaliza el motivo de la consulta',
     async () => {
@@ -628,7 +568,6 @@ describe('POST /api/citas', () => {
     }
   );
 
-
   it('responde 400 cuando faltan campos obligatorios',
     async () => {
 
@@ -649,7 +588,6 @@ describe('POST /api/citas', () => {
 
     }
   );
-
 
   it('responde 404 cuando el paciente no existe',
     async () => {
@@ -673,7 +611,6 @@ describe('POST /api/citas', () => {
     }
   );
 
-
   it('responde 404 cuando el médico no existe',
     async () => {
 
@@ -695,7 +632,6 @@ describe('POST /api/citas', () => {
 
     }
   );
-
 
   it('responde 400 cuando la fecha es anterior a la actual',
     async () => {
@@ -719,7 +655,6 @@ describe('POST /api/citas', () => {
     }
   );
 
-
   it('responde 400 cuando la fecha no existe en el calendario',
     async () => {
 
@@ -741,7 +676,6 @@ describe('POST /api/citas', () => {
 
     }
   );
-
 
   it('responde 400 cuando la hora está fuera del horario de atención',
     async () => {
@@ -767,7 +701,6 @@ describe('POST /api/citas', () => {
     }
   );
 
-
   it('responde 400 cuando la hora no corresponde a un intervalo de 30 minutos',
     async () => {
 
@@ -791,7 +724,6 @@ describe('POST /api/citas', () => {
 
     }
   );
-
 
   it('responde 400 cuando el motivo está vacío',
     async () => {
@@ -817,7 +749,6 @@ describe('POST /api/citas', () => {
     }
   );
 
-
   it('responde 409 cuando el médico tiene otra cita en el mismo horario',
     async () => {
 
@@ -841,7 +772,6 @@ describe('POST /api/citas', () => {
 
     }
   );
-
 
   it('responde 409 cuando el paciente tiene otra cita en el mismo horario',
     async () => {
@@ -867,7 +797,6 @@ describe('POST /api/citas', () => {
     }
   );
 
-
   it('permite registrar citas simultáneas con diferentes médicos y pacientes',
     async () => {
 
@@ -888,7 +817,6 @@ describe('POST /api/citas', () => {
 
     }
   );
-
 
   it('permite utilizar nuevamente el horario de una cita cancelada',
     async () => {
@@ -921,7 +849,6 @@ describe('POST /api/citas', () => {
 
     }
   );
-
 
   it('impide registrar dos solicitudes simultáneas para el mismo horario',
     async () => {
@@ -960,7 +887,6 @@ describe('POST /api/citas', () => {
 });
 
 //#endregion
-
 
 //#region CONSULTAR CITA POR ID
 
@@ -1011,7 +937,6 @@ describe('GET /api/citas/:id', () => {
     }
   );
 
-
   it('responde 404 cuando la cita no existe',
     async () => {
 
@@ -1022,7 +947,6 @@ describe('GET /api/citas/:id', () => {
 
     }
   );
-
 
   it('responde 400 cuando el identificador es inválido',
     async () => {
@@ -1038,7 +962,6 @@ describe('GET /api/citas/:id', () => {
 });
 
 //#endregion
-
 
 //#region DISPONIBILIDAD DE HORARIOS
 
@@ -1060,7 +983,6 @@ describe('GET /api/citas/disponibilidad', () => {
 
     }
   );
-
 
   it('devuelve todos los horarios disponibles cuando no existen citas',
     async () => {
@@ -1086,7 +1008,6 @@ describe('GET /api/citas/disponibilidad', () => {
 
     }
   );
-
 
   it('identifica los horarios ocupados por el médico',
     async () => {
@@ -1123,7 +1044,6 @@ describe('GET /api/citas/disponibilidad', () => {
     }
   );
 
-
   it('identifica los horarios ocupados por el paciente',
     async () => {
 
@@ -1150,7 +1070,6 @@ describe('GET /api/citas/disponibilidad', () => {
 
     }
   );
-
 
   it('no bloquea horarios de otros médicos y pacientes',
     async () => {
@@ -1180,7 +1099,6 @@ describe('GET /api/citas/disponibilidad', () => {
 
     }
   );
-
 
   it('libera el horario cuando la cita es cancelada',
     async () => {
@@ -1215,7 +1133,6 @@ describe('GET /api/citas/disponibilidad', () => {
     }
   );
 
-
   it('responde 400 cuando la fecha es anterior a la actual',
     async () => {
 
@@ -1230,7 +1147,6 @@ describe('GET /api/citas/disponibilidad', () => {
 
     }
   );
-
 
   it('responde 400 cuando faltan parámetros obligatorios',
     async () => {
@@ -1252,7 +1168,6 @@ describe('GET /api/citas/disponibilidad', () => {
     }
   );
 
-
   it('responde 404 cuando el médico no existe',
     async () => {
 
@@ -1267,7 +1182,6 @@ describe('GET /api/citas/disponibilidad', () => {
 
     }
   );
-
 
   it('responde 404 cuando el paciente no existe',
     async () => {
@@ -1287,7 +1201,6 @@ describe('GET /api/citas/disponibilidad', () => {
 });
 
 //#endregion
-
 
 //#region VALIDACION DE HORARIOS TRANSCURRIDOS
 
@@ -1362,7 +1275,6 @@ describe('Validación de horarios transcurridos', () => {
     }
   );
 
-
   it('impide registrar una cita en un horario transcurrido',
     async (t) => {
 
@@ -1401,7 +1313,6 @@ describe('Validación de horarios transcurridos', () => {
     }
   );
 
-
   it('permite registrar una cita en un horario posterior a la hora actual',
     async (t) => {
 
@@ -1431,7 +1342,6 @@ describe('Validación de horarios transcurridos', () => {
 
     }
   );
-
 
   it('considera transcurrido un horario igual a la hora actual',
     async (t) => {
@@ -1471,7 +1381,6 @@ describe('Validación de horarios transcurridos', () => {
 });
 
 //#endregion
-
 
 //#region ACTUALIZAR CITAS
 
@@ -1515,7 +1424,6 @@ describe('PUT /api/citas/:id', () => {
     }
   );
 
-
   it('permite actualizar una cita conservando su horario',
     async () => {
 
@@ -1549,7 +1457,6 @@ describe('PUT /api/citas/:id', () => {
 
     }
   );
-
 
   it('responde 409 cuando el nuevo horario está ocupado',
     async () => {
@@ -1587,7 +1494,6 @@ describe('PUT /api/citas/:id', () => {
     }
   );
 
-
   it('responde 409 cuando se intenta actualizar una cita cancelada',
     async () => {
 
@@ -1624,7 +1530,6 @@ describe('PUT /api/citas/:id', () => {
     }
   );
 
-
   it('responde 404 cuando la cita no existe',
     async () => {
 
@@ -1646,7 +1551,6 @@ describe('PUT /api/citas/:id', () => {
 });
 
 //#endregion
-
 
 //#region CANCELACION Y CAMBIO DE ESTADO
 
@@ -1675,7 +1579,6 @@ describe('PATCH /api/citas/:id/estado', () => {
 
     }
   );
-
 
   it('conserva el registro histórico de una cita cancelada',
     async () => {
@@ -1712,7 +1615,6 @@ describe('PATCH /api/citas/:id/estado', () => {
     }
   );
 
-
   it('permite marcar una cita programada como atendida',
     async () => {
 
@@ -1734,7 +1636,6 @@ describe('PATCH /api/citas/:id/estado', () => {
 
     }
   );
-
 
   it('responde 409 cuando se intenta cancelar una cita atendida',
     async () => {
@@ -1768,7 +1669,6 @@ describe('PATCH /api/citas/:id/estado', () => {
     }
   );
 
-
   it('responde 409 cuando se intenta reactivar una cita cancelada',
     async () => {
 
@@ -1800,7 +1700,6 @@ describe('PATCH /api/citas/:id/estado', () => {
 
     }
   );
-
 
   it('mantiene el estado cuando se cancela nuevamente una cita cancelada',
     async () => {
@@ -1842,7 +1741,6 @@ describe('PATCH /api/citas/:id/estado', () => {
     }
   );
 
-
   it('responde 400 cuando el estado no es válido',
     async () => {
 
@@ -1864,7 +1762,6 @@ describe('PATCH /api/citas/:id/estado', () => {
 
     }
   );
-
 
   it('responde 404 cuando la cita no existe',
     async () => {
