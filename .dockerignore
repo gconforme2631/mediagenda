@@ -1,0 +1,22 @@
+# Archivos excluidos del contexto de build de Docker
+
+# Dependencias: se instalan dentro de la imagen
+**/node_modules
+
+# Variables de entorno y credenciales
+**/.env
+**/.env.*
+!**/.env.example
+
+# Bases y artefactos locales
+db/*.db
+web/dist
+web/.angular
+**/coverage
+**/*.log
+
+# Control de versiones y editor
+.git
+.gitignore
+.vscode
+**/.DS_Store
