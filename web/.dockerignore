@@ -1,0 +1,6 @@
+# Archivos excluidos del contexto de build del frontend
+node_modules
+dist
+.angular
+.vscode
+**/*.log

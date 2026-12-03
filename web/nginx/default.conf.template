@@ -1,0 +1,30 @@
+# Servidor del frontend de MediAgenda.
+# Plantilla: ${PORT} se sustituye al iniciar el contenedor.
+server {
+  listen ${PORT};
+  server_name _;
+  root /usr/share/nginx/html;
+  index index.html;
+
+  gzip on;
+  gzip_min_length 1024;
+  gzip_types text/plain text/css application/javascript application/json image/svg+xml;
+
+  # Configuración de tiempo de ejecución: nunca en caché
+  location = /env.js {
+    add_header Cache-Control "no-store";
+  }
+
+  # Recursos con hash en el nombre: caché de un año
+  location ~* \.(?:js|css|woff2?|ttf|svg|png|jpg)$ {
+    expires 1y;
+    add_header Cache-Control "public, immutable";
+    try_files $uri =404;
+  }
+
+  # SPA: rutas de Angular resueltas por index.html
+  location / {
+    add_header Cache-Control "no-cache";
+    try_files $uri $uri/ /index.html;
+  }
+}
