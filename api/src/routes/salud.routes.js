@@ -5,11 +5,11 @@ import { getDb } from '../config/database.js';
 const router = Router();
 
 // GET /api/salud
-router.get('/', (req, res) => {
+router.get('/', async (req, res) => {
   let baseDatos = 'ok';
 
   try {
-    getDb().prepare('SELECT 1').get();
+    await getDb().query('SELECT 1');
   } catch {
     baseDatos = 'sin conexión';
   }
